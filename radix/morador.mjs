@@ -19,21 +19,59 @@ export async function createResident(T, loader, scene, state) {
   const tints = {0:wool,1:new T.Color('#f1e6d6'),4:leather,5:leather,6:leather,7:skin,8:skin,9:leather,10:leather,11:leather};
   model.traverse(o => {
     if (!o.isMesh) return;
-    o.castShadow=true; o.receiveShadow=true;
+    o.castShadow=true; o.receiveShadow=true; if(o.isSkinnedMesh)o.frustumCulled=false;
     const n=Number(o.name.split('_').at(-1));
     o.material=o.material.clone();
     if(n===3 || n===12) o.visible=false; // Remove the original ornaments.
     if(n===1) {
       o.material=off;
+      o.userData.qaRole='hair';
       o.geometry=o.geometry.clone();
-      const p=o.geometry.getAttribute('position');
+      const p=o.geometry.getAttribute('position'), idx=o.geometry.getIndex();
+      const groups=[], byPosition=new Map(), lookup=[];
+      const cl=(v)=>Math.max(0,Math.min(1,v));
+      const mix=(v)=>v*v*(3-2*v);
       for(let i=0;i<p.count;i++){
         const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-        const excess=Math.max(0,Math.abs(x)-.11);
-        const crest=Math.max(0,y-.82);
-        p.setXYZ(i,x-Math.sign(x)*excess*.43,y-crest*.30,z);
+        const key=[x,y,z].map(v=>Math.round(v*100000)).join(',');
+        let g=byPosition.get(key);
+        if(g===undefined){
+          const excess=Math.max(0,Math.abs(x)-.11), crest=Math.max(0,y-.819);
+          // Broad, smooth hairline deformation leaves both eye sockets clear.
+          const sweep=mix(cl((z-.078)/.064))*mix(cl((.135-Math.abs(x))/.051))*mix(cl((y-.585)/.082));
+          const lift=sweep*Math.max(0,.772-y)*.96;
+          g=groups.length;byPosition.set(key,g);
+          groups.push({v:new T.Vector3(x-Math.sign(x)*excess*.37-sweep*lift*.09,y-crest*.32+lift,z-sweep*.022),w:sweep,adj:new Set()});
+        }
+        lookup[i]=g;
       }
+      const n=idx?idx.count:p.count;
+      for(let i=0;i<n;i+=3){
+        const e=[0,1,2].map(k=>lookup[idx?idx.getX(i+k):i+k]);
+        for(let k=0;k<3;k++)for(const l of e)if(l!==e[k])groups[e[k]].adj.add(l);
+      }
+      // Split normals/UV seams keep the same positions as their welded neighbours.
+      for(let pass=0;pass<5;pass++){
+        const newPos=groups.map(g=>{
+          if(!g.adj.size||g.w<.035)return g.v;
+          const avg=new T.Vector3();for(const k of g.adj)avg.add(groups[k].v);
+          return g.v.clone().lerp(avg.multiplyScalar(1/g.adj.size),.48*g.w);
+        });
+        for(let k=0;k<groups.length;k++)groups[k].v=newPos[k];
+      }
+      for(let i=0;i<p.count;i++){const {v}=groups[lookup[i]];p.setXYZ(i,v.x,v.y,v.z);}
       p.needsUpdate=true;o.geometry.computeVertexNormals();o.geometry.computeBoundingSphere();
+    } else if(n===2) {
+      // Tuck original broken forehead edges behind the reconstruction, not the eyebrows or eyelids.
+      o.geometry=o.geometry.clone();
+      const a=o.geometry.getAttribute('position');
+      for(let i=0;i<a.count;i++){
+        const x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+        const w=Math.min(1,Math.max(0,(y-.729)/.016))*Math.min(1,Math.max(0,(.094-Math.abs(x))/.022));
+        const middle=Math.min(1,Math.max(0,(.047-Math.abs(x-.006))/.022))*Math.min(1,Math.max(0,(y-.705)/.016));
+        if(z>.109&&Math.max(w,middle)>0)a.setZ(i,z-.053*Math.max(w,middle));
+      }
+      a.needsUpdate=true;o.geometry.computeVertexNormals();o.geometry.computeBoundingSphere();
     } else if(tints[n]) { o.material.color.lerp(tints[n],.78); o.material.roughness=.95; }
   });
   function ell(parent,mat,x,y,z,sx,sy,sz,roll=0,pitch=0) {
@@ -43,19 +81,46 @@ export async function createResident(T, loader, scene, state) {
   }
   const facial = new T.Group(); facial.name='BarbaSobrancelhasCabelosBrancos';model.add(facial);
   // Attach in rest/world axes so the beard stays on the face when the head moves.
+  // The original mesh is open under its old fringe. Patch only the forehead,
+  // behind the original face and above the pupils, using the same head bone.
+  const foreheadMat=new T.MeshStandardMaterial({color:0xc58e61,roughness:.97,side:T.DoubleSide});
+  const scalp=ell(facial,foreheadMat,.003,.710,.055,.105,.109,.087);
+  scalp.name='CranioFechadoSobCabelo';scalp.userData.qaRole='head';
+  const nape=ell(facial,shade,.002,.731,.027,.108,.094,.076);
+  nape.name='NucaCabeloBranco';nape.userData.qaRole='hair';
+  const foreheadGeo=new T.BufferGeometry(), fp=[], fi=[];
+  for(let row=0;row<=8;row++){
+    const v=row/8, baseY=.727+v*.100;
+    const halfWidth=.097-.025*v*v;
+    for(let col=0;col<=12;col++){
+      const u=col/6-1;
+      const bridge=.023*Math.exp(-Math.pow(u/.30,2))*Math.pow(1-v,3);
+      const z=.164-.041*u*u-.042*v*v-(.013-.015*Math.exp(-Math.pow(u/.30,2)))*(Math.max(0,.22-v)/.22)**2;
+      fp.push(.003+halfWidth*u,baseY-bridge,z);
+      if(row>0&&col>0){const j=row*13+col;fi.push(j-14,j-13,j,j-14,j,j-1);}
+    }
+  }
+  foreheadGeo.setAttribute('position',new T.Float32BufferAttribute(fp,3));
+  foreheadGeo.setIndex(fi);foreheadGeo.computeVertexNormals();
+  const forehead=new T.Mesh(foreheadGeo,foreheadMat);
+  forehead.name='TestaReconstruidaSobAFranja';forehead.userData.qaRole='head';forehead.castShadow=true;forehead.receiveShadow=true;facial.add(forehead);
   const crease=new T.MeshStandardMaterial({color:0x9c6749,roughness:1});
 
   for(const s of [-1,1]){
 
-    ell(facial,off,.062*s,.724,.174,.034,.007,.012,.15*s);
-    ell(facial,crease,.060*s,.752,.158,.029,.0026,.006,.08*s);
-    ell(facial,shade,.081*s,.634,.155,.021,.053,.025,.25*s);
-    ell(facial,off,.052*s,.609,.178,.035,.053,.024,.43*s);
-    ell(facial,off,.040*s,.649,.197,.035,.011,.017,-.29*s);
-    ell(facial,off,.029*s,.586,.169,.026,.061,.027,.26*s);
+    const brow=ell(facial,off,.055*s,.735,.146,.024,.0047,.008,.17*s);
+    brow.rotation.y=s*.51;brow.userData.qaRole='brow';
+    const line=ell(facial,crease,.066*s,.750,.141,.021,.0017,.003,.08*s);line.rotation.y=s*.53;
+    ell(facial,shade,.080*s,.620,.146,.018,.042,.022,.25*s).userData.qaRole='beard';
+    ell(facial,off,.049*s,.603,.173,.030,.049,.023,.35*s).userData.qaRole='beard';
+    ell(facial,off,.033*s,.645,.187,.031,.0085,.013,-.28*s).userData.qaRole='beard';
+    ell(facial,off,.028*s,.578,.166,.024,.061,.024,.27*s).userData.qaRole='beard';
   }
   ell(facial,shade,0,.604,.166,.053,.058,.037,-.03);
-  ell(facial,off,.005,.570,.186,.037,.072,.033,-.08);
+  ell(facial,off,.005,.569,.176,.033,.064,.027,-.08).userData.qaRole='beard';
+  for (const [name,x,y] of [['QA_Eye_Left',.046,.705],['QA_Eye_Right',-.044,.701]]) {
+    const marker=new T.Object3D();marker.name=name;marker.position.set(x,y,.1675);facial.add(marker);
+  }
   model.updateWorldMatrix(true,true);head.attach(facial);
   function panel(positions,mat,name) {
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions.flat(),3));g.computeVertexNormals();

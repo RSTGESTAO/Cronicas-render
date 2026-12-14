@@ -1,7 +1,15 @@
-name: Renderizar cena de referencia
+name: Renderizar referência ou cena de Radix
 on:
   workflow_dispatch:
     inputs:
+      cena:
+        description: "Referência técnica ou abertura oficial de Radix"
+        required: true
+        type: choice
+        default: referencia
+        options:
+          - referencia
+          - radix
       qualidade:
         description: "Qualidade do video"
         required: true
@@ -18,6 +26,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar a revisão dos personagens do Reel
+        if: ${{ inputs.cena == 'radix' }}
+        run: node radix/qa/guard.mjs check morador-radix
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -41,11 +55,20 @@ jobs:
             echo "HEIGHT=1280" >> "$GITHUB_ENV"
             echo "FPS=24" >> "$GITHUB_ENV"
           fi
-          echo "DURATION=12" >> "$GITHUB_ENV"
+          if [ "${{ inputs.cena }}" = "radix" ]; then
+            echo "DURATION=22" >> "$GITHUB_ENV"
+            echo "SCENE=radix" >> "$GITHUB_ENV"
+          else
+            echo "DURATION=12" >> "$GITHUB_ENV"
+          fi
       - name: Capturar quadros
         run: |
           python -m http.server 8000 >/tmp/server.log 2>&1 &
-          python render.py
+          if [ "$SCENE" = "radix" ]; then
+            node radix/qa/render-oficial.mjs morador-radix -- python render.py
+          else
+            python render.py
+          fi
       - name: Gerar video e medir tempo
         run: |
           START=$(date +%s)

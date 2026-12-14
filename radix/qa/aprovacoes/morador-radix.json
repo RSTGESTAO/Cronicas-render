@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "character": "morador-radix",
+  "fingerprint": "7af5d93984b6626a6e6a85e844e54aa6a4df7387eabb7e1bda197e63b9a2a34c",
+  "views": {
+    "repouso · frente": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "repouso · 3/4 esquerdo": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "repouso · 3/4 direito": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "repouso · perfil esquerdo": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "repouso · perfil direito": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "saudação · frente": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "saudação · 3/4 esquerdo": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "saudação · 3/4 direito": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "saudação · perfil esquerdo": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    },
+    "saudação · perfil direito": {
+      "checks": [
+        "olhos livres",
+        "sem interseções ou furos",
+        "encaixe em movimento"
+      ],
+      "passed": true
+    }
+  },
+  "automatic": {
+    "status": "pass",
+    "issues": []
+  },
+  "reviewer": "Glowk QA",
+  "approvedAt": "2026-12-14T04:35:38.016Z"
+}

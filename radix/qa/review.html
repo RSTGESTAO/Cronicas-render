@@ -1,0 +1,87 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Revisão 3D de personagens • Radix</title>
+<style>
+*{box-sizing:border-box}body{background:#141f24;color:#f3eee3;margin:auto;max-width:1180px;padding:15px;font:16px system-ui}h1{color:#e8ca91}p{line-height:1.5}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}article,form{border:1px solid #8e7860;border-radius:10px;background:#213039;padding:12px}article h2{font-size:1.03rem;margin:0 0 8px}.dupla{display:grid;grid-template-columns:1fr 1fr;gap:6px}.dupla img{width:100%;border-radius:7px;background:#40545c}label{display:block;margin:7px 0}button,select,input{font:inherit}button{padding:9px 12px;background:#e8ca91;border:0;border-radius:7px;color:#202629}button:disabled{opacity:.45}form{margin-top:15px}.bad{color:#ffbeb7}code{word-break:break-all}#loading{color:#ffd281}
+</style>
+<h1>Revisão de personagens 3D</h1>
+<p>Examine olhos, cabelo, rosto e encaixes em duas poses. A aprovação vale só para esta versão da malha. Quadros desta página são verificação, não publicação.</p>
+<p id="loading" role="status">Carregando o personagem…</p><p id="rev"></p><section id="cards" aria-label="Quadros de revisão"></section>
+<form id="review" hidden><label>Nome de quem revisou <input name="reviewer" required maxlength="80"></label><button id="approve" disabled>Baixar aprovação desta revisão</button></form>
+<script type="module">
+import * as T from 'https://esm.sh/three@0.161.0';
+import {GLTFLoader} from 'https://esm.sh/three@0.161.0/examples/jsm/loaders/GLTFLoader.js';
+import {VERSION,cases,dependencies,checks} from './protocolo.mjs';
+import {createResident} from '../morador.mjs';
+const load=document.querySelector('#loading'), cards=document.querySelector('#cards'), form=document.querySelector('#review'), button=document.querySelector('#approve');
+const id=new URLSearchParams(location.search).get('personagem')||'morador-radix';
+const root=new URL('../../',import.meta.url);
+const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+async function get(p,rev){const url=new URL(p,root);if(rev)url.searchParams.set('qa',rev);const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Arquivo inacessível: '+p);return r;}
+function node(tag,text,cls){const d=document.createElement(tag);if(text)d.textContent=text;if(cls)d.className=cls;return d;}
+try{
+ const manifest=await (await get('radix/qa/elenco.json')).json();
+ if(id!=='morador-radix'||!Object.hasOwn(manifest,id))throw Error('Não há adaptador de quadros para este personagem.');
+ const candidate=manifest[id], byteHashes=await Promise.all(dependencies(candidate).map(async p=>p+' '+await digest(await (await get(p)).arrayBuffer())));
+ const fingerprint=await digest(new TextEncoder().encode(byteHashes.join('\n')));
+ const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+ renderer.setSize(360,420);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+ const scene=new T.Scene();scene.background=new T.Color('#394950');
+ scene.add(new T.HemisphereLight(0xeaf6ff,0x9b7e60,2));const light=new T.DirectionalLight(0xffedcb,2);light.position.set(-2,6,5);scene.add(light);
+ const asset=await createResident(T,new GLTFLoader(),scene,{x:0,z:0,rotation:0});
+ const {actor,animate}=asset;
+ const camera=new T.PerspectiveCamera(33,360/420,.02,60);
+ const checksOfView={}, automatic={status:'pass',issues:[]};
+ const hair=[];actor.traverse(o=>{if(o.isMesh&&o.userData.qaRole==='hair'&&o.visible)hair.push(o);});
+ const eyes=['QA_Eye_Left','QA_Eye_Right'].map(n=>actor.getObjectByName(n));
+ if(!hair.length||eyes.some(x=>!x)){automatic.status='not-configured'; automatic.issues.push('Faltou marcar cabelo e os dois olhos na malha.');}
+ const pos=(y,angle,d)=>new T.Vector3(Math.sin(angle)*d,y,Math.cos(angle)*d);
+ const ray=new T.Raycaster();
+ function auto(c, angle){
+  actor.updateWorldMatrix(true,true);
+  const b=new T.Box3().setFromObject(actor);
+  if(!Number.isFinite(b.min.y)||b.isEmpty()||b.max.y-b.min.y<1) automatic.issues.push(c.id+': personagem inválido ou invisível.');
+  if(automatic.status==='not-configured'||Math.abs(c.degrees)>60)return;
+  const origin=pos(2.31,angle,2.6);
+  const targets=eyes.map(o=>o.getWorldPosition(new T.Vector3())).sort((a,b)=>a.distanceTo(origin)-b.distanceTo(origin));
+  const visible=Math.abs(c.degrees)<15?targets:targets.slice(0,1);
+  for(const [i,p] of visible.entries()){
+   ray.set(origin,p.clone().sub(origin).normalize());
+   ray.near=.01;ray.far=Math.max(.01,p.distanceTo(origin)-.012);
+   if(ray.intersectObjects(hair,false).length)automatic.issues.push(c.id+': cabelo entre câmera e olho '+(i+1)+'.');
+  }
+ }
+ function image(angle,y,height,d){
+  camera.position.copy(pos(height,angle,d));camera.lookAt(0,y,0);
+  renderer.render(scene,camera);
+  const photo=node('img');photo.src=renderer.domElement.toDataURL('image/jpeg',.87);return photo;
+ }
+ for(const c of cases){
+  animate(c.time);
+  const angle=T.MathUtils.degToRad(c.degrees);
+  auto(c,angle);
+  const card=node('article'); card.append(node('h2',c.id));const duo=node('div',null,'dupla');
+  const face=image(angle,2.27,2.34,2.3);face.alt='Rosto: '+c.id;
+  const body=image(angle,1.48,1.8,6.2);body.alt='Corpo: '+c.id;duo.append(face,body);card.append(duo);
+  checksOfView[c.id]=[];
+  for(const check of checks){
+   const lbl=node('label'), box=node('input');box.type='checkbox';box.dataset.check=check;
+   box.onchange=()=>{checksOfView[c.id]=[...card.querySelectorAll('input:checked')].map(o=>o.dataset.check);toggle();};
+   lbl.append(box,document.createTextNode(' '+check));card.append(lbl);
+  }
+  cards.append(card);
+ }
+ if(automatic.status==='pass'&&automatic.issues.length)automatic.status='fail';
+ load.textContent=automatic.status==='pass'?'Teste automático de visibilidade passou. Confira visualmente os quadros.':'Bloqueado pela checagem automática: '+automatic.issues.join(' ');
+ if(automatic.status!=='pass')load.classList.add('bad');
+ document.querySelector('#rev').textContent=candidate.name+' · Revisão '+fingerprint.slice(0,12);
+ form.hidden=false;
+ function toggle(){button.disabled=automatic.status!=='pass'||!form.elements.reviewer.value.trim()||Object.values(checksOfView).some(a=>a.length!==checks.length);}
+ form.elements.reviewer.oninput=toggle;toggle();
+ form.onsubmit=e=>{
+  e.preventDefault();if(button.disabled)return;
+  const views=Object.fromEntries(Object.entries(checksOfView).map(([id,checks])=>[id,{checks,passed:true}]));
+  const report={version:VERSION,character:id,fingerprint,views,automatic,reviewer:form.elements.reviewer.value.trim(),approvedAt:new Date().toISOString()};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)+'\n'],{type:'application/json'})), a=node('a');a.href=url;a.download='Aprovacao-'+id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
+ window.radixQA=Object.freeze({fingerprint,automatic,quadros:cases.length});
+}catch(e){load.textContent='Revisão indisponível. '+e.message;load.classList.add('bad');console.error(e);}
+</script></html>

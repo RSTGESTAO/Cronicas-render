@@ -1,0 +1,6 @@
+{
+  "morador-radix": {
+    "name": "Último Morador de Radix",
+    "sources": ["radix/morador.mjs", "tripo_convert_16d597ae-88d9-4998-903d-45cfb918c602.glb"]
+  }
+}
